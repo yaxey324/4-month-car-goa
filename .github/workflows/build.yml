@@ -3,7 +3,11 @@ name: Build 4 Month Car Goal APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -19,12 +23,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract Android project
+      - name: Find and extract Android project
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip
-          mkdir project
-          unzip 4_month_car_goal_phone_build.zip -d project
+
+          echo "Searching for Car Goal project ZIP..."
+
+          ZIP=$(find . -type f -name '4_month_car_goal_phone_build*.zip' | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: Car Goal project ZIP not found."
+            echo "Files available:"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          echo "Found: $ZIP"
+
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+
           cp -R project/4_month_car_goal_android/. .
 
       - name: Fix Java and Kotlin versions
@@ -59,11 +78,14 @@ jobs:
           EOF
 
       - name: Accept Android SDK licences
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Install Android SDK
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -78,3 +100,4 @@ jobs:
         with:
           name: 4-month-car-goal-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
